@@ -7,6 +7,7 @@ export const LUCKY_SOUNDS = {
   wheel: "/sounds/spin-wheel.mp3", // Vòng quay
   card: "/sounds/draw-card.mp3", // Rút thẻ
   flip: "/sounds/flip-card.mp3", // Lật thẻ
+  run: "/sounds/duck-catch.mp3", // Bắt vịt
   win: "/sounds/win.mp3", // Dùng chung cho cả 3 tool
 } as const;
 
@@ -69,18 +70,21 @@ export function useLuckySounds({
     audio.play().catch(() => {});
 
     // Giảm dần âm lượng ở cuối lượt quay
-    fadeTimeoutRef.current = setTimeout(() => {
-      const steps = 10;
-      let step = 0;
-      fadeIntervalRef.current = setInterval(() => {
-        step++;
-        audio.volume = Math.max(0, 1 - step / steps);
-        if (step >= steps && fadeIntervalRef.current) {
-          clearInterval(fadeIntervalRef.current);
-          fadeIntervalRef.current = null;
-        }
-      }, fadeMs / steps);
-    }, Math.max(0, spinDurationMs - fadeMs));
+    fadeTimeoutRef.current = setTimeout(
+      () => {
+        const steps = 10;
+        let step = 0;
+        fadeIntervalRef.current = setInterval(() => {
+          step++;
+          audio.volume = Math.max(0, 1 - step / steps);
+          if (step >= steps && fadeIntervalRef.current) {
+            clearInterval(fadeIntervalRef.current);
+            fadeIntervalRef.current = null;
+          }
+        }, fadeMs / steps);
+      },
+      Math.max(0, spinDurationMs - fadeMs),
+    );
   }, [clearFadeTimers, spinDurationMs, fadeMs]);
 
   const stopSpinSound = useCallback(() => {
