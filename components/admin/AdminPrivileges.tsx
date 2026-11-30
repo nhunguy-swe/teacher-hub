@@ -12,6 +12,7 @@ import {
   addDoc,
   updateDoc,
   deleteDoc,
+  writeBatch,
   serverTimestamp,
 } from "firebase/firestore";
 import {
@@ -55,6 +56,7 @@ interface Recipient {
 }
 
 interface ActivityLogItem {
+  id?: string;
   name: string;
   label: string;
   delta: number;
@@ -286,6 +288,22 @@ const formatLogDate = (log: ActivityLogItem) => {
   });
 };
 
+const TrashSmall = () => (
+  <svg
+    width="14"
+    height="14"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <polyline points="3 6 5 6 21 6" />
+    <path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2" />
+  </svg>
+);
+
 // Thẻ hiển thị 1 đặc quyền, dùng chung cho khu vực preview và modal "Xem tất cả"
 function PrivilegeCard({
   item,
@@ -357,19 +375,66 @@ function PrivilegeCard({
   );
 }
 
-function HistoryRow({ log }: { log: ActivityLogItem }) {
+function HistoryRow({
+  log,
+  onDelete,
+}: {
+  log: ActivityLogItem;
+  onDelete?: () => void;
+}) {
   return (
-    <div className="p-3 bg-white rounded-xl border border-slate-200 shadow-sm shadow-amber-950/5 hover:border-amber-200 hover:bg-amber-50/40 transition-all flex items-center justify-between gap-3 text-xs">
-      <div className="flex items-center gap-2 flex-wrap">
+    <div className="p-3 bg-white rounded-xl border border-slate-200 shadow-sm shadow-amber-950/5 hover:border-amber-200 hover:bg-amber-50/40 transition-all flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3 text-xs">
+      {/* Tên + (mobile) ngày giờ & nút xóa */}
+      <div className="flex items-center gap-2 min-w-0 sm:flex-1 sm:flex-wrap">
         <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
-        <span className="font-bold text-slate-800">{log.name}</span>
-        <span className="font-bold text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200">
+        <span className="font-bold text-slate-800 min-w-0 flex-1 sm:flex-none wrap-break-word">
+          {log.name}
+        </span>
+
+        {/* Ngày giờ + nút xóa: chỉ hiện ở tầng 1 trên mobile */}
+        <div className="flex items-center gap-2 shrink-0 sm:hidden">
+          <span className="text-slate-400 font-mono font-medium whitespace-nowrap">
+            {formatLogDate(log)}
+          </span>
+          {onDelete && (
+            <button
+              type="button"
+              onClick={onDelete}
+              title="Xóa lượt bốc thăm này"
+              className="w-7 h-7 flex items-center justify-center rounded-lg bg-slate-50 hover:bg-rose-50 text-slate-400 hover:text-rose-600 border border-slate-200 transition-all cursor-pointer"
+            >
+              <TrashSmall />
+            </button>
+          )}
+        </div>
+
+        {/* Ô cam: ở desktop nằm cùng hàng với tên */}
+        <span className="hidden sm:inline-block font-bold text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200 wrap-break-word min-w-0 max-w-full">
           {log.label}
         </span>
       </div>
-      <span className="text-slate-400 font-mono font-medium shrink-0">
-        {formatLogDate(log)}
+
+      {/* Ô cam: ở mobile nằm tầng 2, tự xuống dòng khi quá dài */}
+      <span className="sm:hidden self-start font-bold text-amber-700 bg-amber-50 px-2.5 py-1 rounded-2xl border border-amber-200 wrap-break-word max-w-full leading-snug">
+        {log.label}
       </span>
+
+      {/* Ngày giờ + nút xóa: desktop */}
+      <div className="hidden sm:flex items-center gap-2 shrink-0">
+        <span className="text-slate-400 font-mono font-medium whitespace-nowrap">
+          {formatLogDate(log)}
+        </span>
+        {onDelete && (
+          <button
+            type="button"
+            onClick={onDelete}
+            title="Xóa lượt bốc thăm này"
+            className="w-7 h-7 flex items-center justify-center rounded-lg bg-slate-50 hover:bg-rose-50 text-slate-400 hover:text-rose-600 border border-slate-200 transition-all cursor-pointer"
+          >
+            <TrashSmall />
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -438,9 +503,10 @@ export default function AdminPrivileges() {
       orderBy("createdAt", "desc"),
     );
     const unsubscribe = onSnapshot(q, (snapshot) => {
-      const data = snapshot.docs.map((docSnap) =>
-        docSnap.data(),
-      ) as ActivityLogItem[];
+      const data = snapshot.docs.map((docSnap) => ({
+        id: docSnap.id, // <-- thêm id
+        ...docSnap.data(),
+      })) as ActivityLogItem[];
       setActivityLogs(data.filter((log) => log.label?.includes("đặc quyền")));
     });
     return () => unsubscribe();
@@ -524,7 +590,7 @@ export default function AdminPrivileges() {
     name: s.name,
     subtitle: `${normalizeGroupName(s.group)}${rank ? ` • Hạng ${rank}` : ""} • ${
       s.weeklyScore ?? WEEKLY_BASE_POINTS + (weeklyDeltaMap[s.name] || 0)
-    } đ tuần (⭐ ${s.stars || 0} tích lũy)`,
+    }đ tuần • ⭐ ${s.stars || 0}`,
     avatar: getInitials(s.name),
     avatarUrl: s.avatarUrl,
   });
@@ -594,6 +660,15 @@ export default function AdminPrivileges() {
 
   const [showAllModal, setShowAllModal] = useState(false);
   const [showAllHistoryModal, setShowAllHistoryModal] = useState(false);
+
+  const [confirmDeleteLog, setConfirmDeleteLog] =
+    useState<ActivityLogItem | null>(null);
+  const [confirmDeleteAllLogs, setConfirmDeleteAllLogs] = useState(false);
+  const [deletingLogs, setDeletingLogs] = useState(false);
+
+  const [confirmDeleteAllPrivileges, setConfirmDeleteAllPrivileges] =
+    useState(false);
+  const [deletingAllPrivileges, setDeletingAllPrivileges] = useState(false);
 
   // Modal Thêm / Chỉnh sửa thẻ đặc quyền (dùng chung 1 modal cho cả 2 chế độ)
   const [showPrivilegeModal, setShowPrivilegeModal] = useState(false);
@@ -757,6 +832,75 @@ export default function AdminPrivileges() {
     }
   };
 
+  // Xóa 1 lượt bốc thăm
+  const handleDeleteOneLog = async () => {
+    if (!confirmDeleteLog?.id) return;
+    setDeletingLogs(true);
+    try {
+      await deleteDoc(doc(db, "activityLog", confirmDeleteLog.id));
+      toast.success("Đã xóa lượt bốc thăm!");
+      setConfirmDeleteLog(null);
+    } catch (error) {
+      console.error("Lỗi khi xóa lịch sử bốc thăm:", error);
+      toast.error("Không thể xóa lượt bốc thăm này");
+    } finally {
+      setDeletingLogs(false);
+    }
+  };
+
+  // Xóa tất cả thẻ đặc quyền trong kho
+  const handleDeleteAllPrivileges = async () => {
+    const ids = privileges.map((p) => p.id);
+    if (ids.length === 0) {
+      setConfirmDeleteAllPrivileges(false);
+      return;
+    }
+    setDeletingAllPrivileges(true);
+    try {
+      for (let i = 0; i < ids.length; i += 450) {
+        const batch = writeBatch(db);
+        ids.slice(i, i + 450).forEach((id) => {
+          batch.delete(doc(db, "privileges", id));
+        });
+        await batch.commit();
+      }
+      toast.success(`Đã xóa ${ids.length} thẻ đặc quyền!`);
+      setConfirmDeleteAllPrivileges(false);
+    } catch (error) {
+      console.error("Lỗi khi xóa toàn bộ thẻ đặc quyền:", error);
+      toast.error("Không thể xóa toàn bộ thẻ đặc quyền");
+    } finally {
+      setDeletingAllPrivileges(false);
+    }
+  };
+
+  // Xóa tất cả lượt bốc thăm (chỉ các log đặc quyền, không đụng log điểm)
+  const handleDeleteAllLogs = async () => {
+    const ids = activityLogs.map((l) => l.id).filter(Boolean) as string[];
+    if (ids.length === 0) {
+      setConfirmDeleteAllLogs(false);
+      return;
+    }
+    setDeletingLogs(true);
+    try {
+      // Firestore giới hạn 500 thao tác / batch
+      for (let i = 0; i < ids.length; i += 450) {
+        const batch = writeBatch(db);
+        ids.slice(i, i + 450).forEach((id) => {
+          batch.delete(doc(db, "activityLog", id));
+        });
+        await batch.commit();
+      }
+      toast.success(`Đã xóa ${ids.length} lượt bốc thăm!`);
+      setConfirmDeleteAllLogs(false);
+    } catch (error) {
+      console.error("Lỗi khi xóa toàn bộ lịch sử:", error);
+      toast.error("Không thể xóa toàn bộ lịch sử");
+    } finally {
+      setDeletingLogs(false);
+    }
+  };
+
   // Toàn bộ học sinh thật trong lớp — dùng cho modal "Chọn học sinh bất kỳ"
   const filteredStudentsForModal = useMemo(() => {
     const kw = searchStudentKeyword.toLowerCase().trim();
@@ -811,7 +955,7 @@ export default function AdminPrivileges() {
 
       {/* THANH THÔNG TIN NGƯỜI/TỔ ĐANG ĐƯỢC CHỌN */}
       <div className="p-5 rounded-3xl bg-amber-50 border border-amber-200 shadow-sm shadow-amber-500/10 flex flex-col sm:flex-row items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5 w-full sm:w-auto">
+        <div className="flex items-center gap-3.5 w-full sm:w-auto min-w-0">
           <div className="w-12 h-12 rounded-full bg-white flex items-center justify-center text-lg font-black text-amber-700 border-2 border-amber-200 shadow-sm shrink-0 overflow-hidden">
             {activeRecipient?.avatarUrl ? (
               /* eslint-disable-next-line @next/next/no-img-element */
@@ -828,26 +972,42 @@ export default function AdminPrivileges() {
               "…"
             )}
           </div>
-          <div>
-            <span className="text-[11px] font-bold bg-amber-500 text-white px-2.5 py-0.5 rounded-full">
-              {activeRecipient?.kind === "team"
-                ? "Đang chọn trao thưởng cho Tổ"
-                : "Đang chọn trao thưởng cho Học sinh"}
-            </span>
-            <h3 className="text-sm sm:text-base font-extrabold text-slate-800 mt-1 m-0">
-              {activeRecipient ? (
+
+          <div className="min-w-0 flex-1">
+            <span className="inline-block whitespace-nowrap text-[11px] font-bold bg-amber-500 text-white px-2.5 py-0.5 rounded-full">
+              {activeRecipient?.kind === "team" ? (
                 <>
-                  {activeRecipient.name}{" "}
-                  <span className="text-xs font-normal text-slate-500">
-                    ({activeRecipient.subtitle})
+                  <span className="sm:hidden">Đang chọn: Tổ</span>
+                  <span className="hidden sm:inline">
+                    Đang chọn trao thưởng cho Tổ
                   </span>
                 </>
               ) : (
+                <>
+                  <span className="sm:hidden">Đang chọn: Học sinh</span>
+                  <span className="hidden sm:inline">
+                    Đang chọn trao thưởng cho Học sinh
+                  </span>
+                </>
+              )}
+            </span>
+
+            {activeRecipient ? (
+              <div className="mt-1">
+                <h3 className="text-sm sm:text-base font-extrabold text-slate-800 m-0 leading-snug wrap-break-word">
+                  {activeRecipient.name}
+                </h3>
+                <p className="text-[11px] sm:text-xs font-normal text-slate-500 m-0 mt-0.5 leading-snug wrap-break-word">
+                  {activeRecipient.subtitle}
+                </p>
+              </div>
+            ) : (
+              <h3 className="mt-1 m-0">
                 <span className="text-slate-400 text-xs font-semibold">
                   Đang tải danh sách học sinh...
                 </span>
-              )}
-            </h3>
+              </h3>
+            )}
           </div>
         </div>
         <button
@@ -1032,14 +1192,16 @@ export default function AdminPrivileges() {
 
       {/* KHO THẺ ĐẶC QUYỀN */}
       <div>
-        <div className="flex justify-between items-center mb-3">
-          <h3 className="text-sm font-extrabold text-slate-800 m-0 flex items-center gap-2">
-            <TagIcon className="text-amber-600" /> Kho thẻ đặc quyền hệ thống (
-            {privileges.length})
+        <div className="flex justify-between items-center gap-3 mb-3">
+          <h3 className="text-sm font-extrabold text-slate-800 m-0 flex items-center gap-2 min-w-0 flex-1">
+            <TagIcon className="text-amber-600 shrink-0" />
+            <span className="min-w-0 wrap-break-word">
+              Kho thẻ đặc quyền hệ thống ({privileges.length})
+            </span>
           </h3>
           <button
             onClick={() => setShowAllModal(true)}
-            className="px-3.5 py-2 text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200 rounded-xl hover:bg-amber-600 hover:text-white hover:border-amber-600 transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer"
+            className="px-3.5 py-2 text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200 rounded-xl hover:bg-amber-600 hover:text-white hover:border-amber-600 transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
           >
             <span>Xem tất cả</span>
             <span>→</span>
@@ -1067,15 +1229,17 @@ export default function AdminPrivileges() {
 
       {/* LỊCH SỬ BỐC THẺ (đọc thật từ activityLog) */}
       <div className="pt-4 border-t border-slate-200">
-        <div className="flex justify-between items-center mb-3">
-          <h3 className="text-sm font-extrabold text-slate-800 m-0 flex items-center gap-2">
-            <HistoryIcon className="text-amber-600" /> Lịch sử bốc thăm đặc
-            quyền ({activityLogs.length})
+        <div className="flex justify-between items-center gap-3 mb-3">
+          <h3 className="text-sm font-extrabold text-slate-800 m-0 flex items-center gap-2 min-w-0 flex-1">
+            <HistoryIcon className="text-amber-600 shrink-0" />
+            <span className="min-w-0 wrap-break-word">
+              Lịch sử bốc thăm đặc quyền ({activityLogs.length})
+            </span>
           </h3>
           {activityLogs.length > 3 && (
             <button
               onClick={() => setShowAllHistoryModal(true)}
-              className="px-3.5 py-2 text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200 rounded-xl hover:bg-amber-600 hover:text-white hover:border-amber-600 transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-2 text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200 rounded-xl hover:bg-amber-600 hover:text-white hover:border-amber-600 transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
             >
               <span>Xem tất cả</span>
               <span>→</span>
@@ -1090,7 +1254,7 @@ export default function AdminPrivileges() {
         ) : (
           <div className="space-y-2">
             {activityLogs.slice(0, 3).map((log, idx) => (
-              <HistoryRow key={idx} log={log} />
+              <HistoryRow key={log.id || idx} log={log} />
             ))}
           </div>
         )}
@@ -1341,16 +1505,28 @@ export default function AdminPrivileges() {
       {showAllModal && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl p-6 max-w-2xl w-full shadow-xl border border-[#EFE8D8] relative max-h-[85vh] flex flex-col">
-            <div className="flex justify-between items-center pb-3 border-b border-slate-100 mb-4">
-              <h3 className="text-base font-bold text-slate-800 m-0">
+            <div className="flex justify-between items-center gap-2 pb-3 border-b border-slate-100 mb-4">
+              <h3 className="text-base font-bold text-slate-800 m-0 min-w-0 flex-1 wrap-break-word">
                 Kho Thẻ Đặc Quyền ({privileges.length})
               </h3>
-              <button
-                onClick={() => setShowAllModal(false)}
-                className="text-slate-400 hover:text-slate-600 font-bold text-sm bg-slate-100 hover:bg-slate-200 w-7 h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer"
-              >
-                ✕
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                {privileges.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteAllPrivileges(true)}
+                    className="px-3 py-1.5 text-xs font-bold bg-rose-50 text-rose-600 border border-rose-200 rounded-xl hover:bg-rose-600 hover:text-white hover:border-rose-600 transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  >
+                    <TrashSmall />
+                    Xóa tất cả
+                  </button>
+                )}
+                <button
+                  onClick={() => setShowAllModal(false)}
+                  className="text-slate-400 hover:text-slate-600 font-bold text-sm bg-slate-100 hover:bg-slate-200 w-7 h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                >
+                  ✕
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 overflow-y-auto pr-1 flex-1 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] scrollbar-none">
@@ -1386,16 +1562,40 @@ export default function AdminPrivileges() {
       {showAllHistoryModal && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl p-6 max-w-2xl w-full shadow-xl border border-[#EFE8D8] relative max-h-[85vh] flex flex-col">
-            <div className="flex justify-between items-center pb-3 border-b border-slate-100 mb-4">
-              <h3 className="text-base font-bold text-slate-800 m-0">
+            <div className="flex justify-between items-center gap-2 pb-3 border-b border-slate-100 mb-4">
+              <h3 className="text-base font-bold text-slate-800 m-0 min-w-0 flex-1 wrap-break-word">
                 Lịch Sử Bốc Thăm Đặc Quyền ({activityLogs.length})
               </h3>
-              <button
-                onClick={() => setShowAllHistoryModal(false)}
-                className="text-slate-400 hover:text-slate-600 font-bold text-sm bg-slate-100 hover:bg-slate-200 w-7 h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer"
-              >
-                ✕
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                {activityLogs.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteAllLogs(true)}
+                    className="px-3 py-1.5 text-xs font-bold bg-rose-50 text-rose-600 border border-rose-200 rounded-xl hover:bg-rose-600 hover:text-white hover:border-rose-600 transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  >
+                    <svg
+                      width="14"
+                      height="14"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <polyline points="3 6 5 6 21 6" />
+                      <path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2" />
+                    </svg>
+                    Xóa tất cả
+                  </button>
+                )}
+                <button
+                  onClick={() => setShowAllHistoryModal(false)}
+                  className="text-slate-400 hover:text-slate-600 font-bold text-sm bg-slate-100 hover:bg-slate-200 w-7 h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                >
+                  ✕
+                </button>
+              </div>
             </div>
 
             <div className="space-y-2 overflow-y-auto pr-1 flex-1 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] scrollbar-none">
@@ -1405,7 +1605,11 @@ export default function AdminPrivileges() {
                 </div>
               ) : (
                 activityLogs.map((log, idx) => (
-                  <HistoryRow key={idx} log={log} />
+                  <HistoryRow
+                    key={log.id || idx}
+                    log={log}
+                    onDelete={() => setConfirmDeleteLog(log)}
+                  />
                 ))
               )}
             </div>
@@ -1416,6 +1620,127 @@ export default function AdminPrivileges() {
                 className="px-3.5 py-2 text-xs font-bold bg-slate-50 text-slate-700 border border-slate-200 rounded-xl hover:bg-slate-200 hover:border-slate-200 transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer"
               >
                 Đóng
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* POPUP XÁC NHẬN XÓA TẤT CẢ THẺ ĐẶC QUYỀN */}
+      {confirmDeleteAllPrivileges && (
+        <div className="fixed inset-0 z-60 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <div className="bg-white rounded-3xl shadow-xl border border-slate-100 w-full max-w-sm p-6 space-y-4 text-center animate-in fade-in zoom-in-95 duration-200">
+            <div className="w-12 h-12 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center mx-auto text-xl">
+              ⚠️
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-slate-800">
+                Xóa toàn bộ thẻ đặc quyền?
+              </h3>
+              <p className="text-xs text-slate-500 mt-1">
+                Sẽ xóa vĩnh viễn{" "}
+                <strong className="text-slate-800">{privileges.length}</strong>{" "}
+                thẻ khỏi kho. Hành động này không thể hoàn tác.
+              </p>
+            </div>
+            <div className="flex items-center justify-center gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteAllPrivileges(false)}
+                disabled={deletingAllPrivileges}
+                className="flex-1 px-4 py-2 text-xs font-bold bg-slate-100 text-slate-600 rounded-xl hover:bg-slate-200 transition-all cursor-pointer disabled:opacity-50"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteAllPrivileges}
+                disabled={deletingAllPrivileges}
+                className="flex-1 px-4 py-2 text-xs font-bold bg-rose-600 text-white rounded-xl hover:bg-rose-700 transition-all shadow-2xs cursor-pointer disabled:opacity-50 flex items-center justify-center"
+              >
+                {deletingAllPrivileges ? "Đang xóa..." : "Xóa tất cả"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* POPUP XÁC NHẬN XÓA 1 LƯỢT BỐC THĂM */}
+      {confirmDeleteLog && (
+        <div className="fixed inset-0 z-60 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <div className="bg-white rounded-3xl shadow-xl border border-slate-100 w-full max-w-sm p-6 space-y-4 text-center animate-in fade-in zoom-in-95 duration-200">
+            <div className="w-12 h-12 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center mx-auto text-xl">
+              ⚠️
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-slate-800">
+                Xóa lượt bốc thăm này?
+              </h3>
+              <p className="text-xs text-slate-500 mt-1">
+                <strong className="text-slate-800">
+                  {confirmDeleteLog.name}
+                </strong>{" "}
+                – {confirmDeleteLog.label}. Hành động này không thể hoàn tác.
+              </p>
+            </div>
+            <div className="flex items-center justify-center gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteLog(null)}
+                disabled={deletingLogs}
+                className="flex-1 px-4 py-2 text-xs font-bold bg-slate-100 text-slate-600 rounded-xl hover:bg-slate-200 transition-all cursor-pointer disabled:opacity-50"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteOneLog}
+                disabled={deletingLogs}
+                className="flex-1 px-4 py-2 text-xs font-bold bg-rose-600 text-white rounded-xl hover:bg-rose-700 transition-all shadow-2xs cursor-pointer disabled:opacity-50 flex items-center justify-center"
+              >
+                {deletingLogs ? "Đang xóa..." : "Xóa"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* POPUP XÁC NHẬN XÓA TẤT CẢ LỊCH SỬ BỐC THĂM */}
+      {confirmDeleteAllLogs && (
+        <div className="fixed inset-0 z-60 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <div className="bg-white rounded-3xl shadow-xl border border-slate-100 w-full max-w-sm p-6 space-y-4 text-center animate-in fade-in zoom-in-95 duration-200">
+            <div className="w-12 h-12 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center mx-auto text-xl">
+              ⚠️
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-slate-800">
+                Xóa toàn bộ lịch sử bốc thăm?
+              </h3>
+              <p className="text-xs text-slate-500 mt-1">
+                Sẽ xóa vĩnh viễn{" "}
+                <strong className="text-slate-800">
+                  {activityLogs.length}
+                </strong>{" "}
+                lượt bốc thăm khỏi cơ sở dữ liệu. Hành động này không thể hoàn
+                tác.
+              </p>
+            </div>
+            <div className="flex items-center justify-center gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteAllLogs(false)}
+                disabled={deletingLogs}
+                className="flex-1 px-4 py-2 text-xs font-bold bg-slate-100 text-slate-600 rounded-xl hover:bg-slate-200 transition-all cursor-pointer disabled:opacity-50"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteAllLogs}
+                disabled={deletingLogs}
+                className="flex-1 px-4 py-2 text-xs font-bold bg-rose-600 text-white rounded-xl hover:bg-rose-700 transition-all shadow-2xs cursor-pointer disabled:opacity-50 flex items-center justify-center"
+              >
+                {deletingLogs ? "Đang xóa..." : "Xóa tất cả"}
               </button>
             </div>
           </div>
