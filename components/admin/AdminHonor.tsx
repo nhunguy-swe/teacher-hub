@@ -1040,7 +1040,7 @@ export default function AdminHonor() {
         {/* Chuyển tab: Theo tuần / Tích lũy toàn thời gian + nút xem/xuất báo cáo */}
         <div className="flex items-center gap-2 flex-wrap">
           {/* Thanh chuyển tab với hiệu ứng trượt mượt mà và chữ căn giữa tuyệt đối */}
-          <div className="relative flex bg-slate-100 rounded-xl p-1 gap-1 border border-slate-200/65 w-85">
+          <div className="relative flex bg-slate-100 rounded-xl p-1 gap-1 border border-slate-200/65 w-full sm:w-85">
             {/* Lớp nền trượt (Slider background) */}
             <div
               className={`absolute top-1 bottom-1 w-[calc(50%-4px)] bg-white rounded-lg shadow-2xs transition-all duration-300 ease-in-out ${
@@ -1290,46 +1290,75 @@ export default function AdminHonor() {
                     bg: "#EEE",
                     fg: "#666",
                   };
+                  const pos = positionById[s.id];
+                  const showPos = pos && !HIDDEN_POSITION_TAGS.includes(pos);
                   return (
                     <div
                       key={s.id}
-                      className="flex items-center gap-3 p-3 rounded-xl border border-slate-100 bg-white hover:bg-slate-50 transition-all"
+                      className="p-3 rounded-xl border border-slate-100 bg-white hover:bg-slate-50 transition-all flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3"
                     >
-                      <span className="w-8 text-xs font-extrabold text-slate-700">
-                        #{s.rank}
-                      </span>
-                      <span className="text-xs font-semibold text-slate-700 flex-1 truncate">
-                        {s.name}
-                      </span>
-                      {positionById[s.id] &&
-                        !HIDDEN_POSITION_TAGS.includes(positionById[s.id]) && (
+                      {/* Tầng 1: hạng + tên (+ điểm trên mobile) */}
+                      <div className="flex items-center gap-3 min-w-0 sm:flex-1">
+                        <span className="w-8 shrink-0 text-xs font-extrabold text-slate-700">
+                          #{s.rank}
+                        </span>
+                        <span className="text-xs font-semibold text-slate-700 flex-1 min-w-0 truncate">
+                          {s.name}
+                        </span>
+
+                        {/* Điểm: hiện ở tầng 1 trên mobile */}
+                        <div className="flex items-center gap-2 shrink-0 sm:hidden">
                           <span
-                            className={`text-[10px] font-bold px-2.5 py-1 rounded-full border whitespace-nowrap ${getPositionTagStyle(positionById[s.id])}`}
+                            className={`text-[11px] font-bold ${
+                              s.delta > 0
+                                ? "text-emerald-600"
+                                : s.delta < 0
+                                  ? "text-rose-600"
+                                  : "text-slate-400"
+                            }`}
                           >
-                            {positionById[s.id]}
+                            {s.delta > 0 ? `+${s.delta}` : s.delta}
+                          </span>
+                          <span className="text-xs font-extrabold text-amber-700 bg-amber-50 border border-amber-100 px-3 py-1 rounded-full whitespace-nowrap">
+                            {s.weeklyScore} đ
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Tầng 2: vị trí + tổ */}
+                      <div className="flex items-center gap-2 pl-11 sm:pl-0 shrink-0">
+                        {showPos && (
+                          <span
+                            className={`text-[10px] font-bold px-2.5 py-1 rounded-full border whitespace-nowrap ${getPositionTagStyle(pos)}`}
+                          >
+                            {pos}
                           </span>
                         )}
-                      <span
-                        className="text-[10px] font-bold px-2.5 py-1 rounded-full"
-                        style={{ background: tag.bg, color: tag.fg }}
-                      >
-                        {s.group}
-                      </span>
+                        <span
+                          className="text-[10px] font-bold px-2.5 py-1 rounded-full whitespace-nowrap"
+                          style={{ background: tag.bg, color: tag.fg }}
+                        >
+                          {s.group}
+                        </span>
+                      </div>
 
-                      <span
-                        className={`text-[11px] font-bold w-14 text-right ${
-                          s.delta > 0
-                            ? "text-emerald-600"
-                            : s.delta < 0
-                              ? "text-rose-600"
-                              : "text-slate-400"
-                        }`}
-                      >
-                        {s.delta > 0 ? `+${s.delta}` : s.delta}
-                      </span>
-                      <span className="text-xs font-extrabold text-amber-700 bg-amber-50 border border-amber-100 px-3 py-1 rounded-full min-w-20 text-center whitespace-nowrap shrink-0">
-                        {s.weeklyScore} đ
-                      </span>
+                      {/* Điểm: hiện cùng hàng trên desktop */}
+                      <div className="hidden sm:flex items-center gap-3 shrink-0">
+                        <span
+                          className={`text-[11px] font-bold w-10 text-right ${
+                            s.delta > 0
+                              ? "text-emerald-600"
+                              : s.delta < 0
+                                ? "text-rose-600"
+                                : "text-slate-400"
+                          }`}
+                        >
+                          {s.delta > 0 ? `+${s.delta}` : s.delta}
+                        </span>
+                        <span className="text-xs font-extrabold text-amber-700 bg-amber-50 border border-amber-100 px-3 py-1 rounded-full min-w-20 text-center whitespace-nowrap">
+                          {s.weeklyScore} đ
+                        </span>
+                      </div>
                     </div>
                   );
                 })
@@ -1497,32 +1526,42 @@ export default function AdminHonor() {
                     bg: "#EEE",
                     fg: "#666",
                   };
+                  const showPos =
+                    s.position && !HIDDEN_POSITION_TAGS.includes(s.position);
                   return (
                     <div
                       key={s.id}
-                      className="flex items-center gap-3 p-3 rounded-xl border border-slate-100 bg-white hover:bg-slate-50 transition-all"
+                      className="p-3 rounded-xl border border-slate-100 bg-white hover:bg-slate-50 transition-all flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3"
                     >
-                      <span className="w-8 text-xs font-extrabold text-slate-700">
-                        #{originalIndex + 1}
-                      </span>
-                      <span className="text-xs font-semibold text-slate-700 flex-1 truncate">
-                        {s.name}
-                      </span>
-                      {s.position &&
-                        !HIDDEN_POSITION_TAGS.includes(s.position) && (
+                      <div className="flex items-center gap-3 min-w-0 sm:flex-1">
+                        <span className="w-8 shrink-0 text-xs font-extrabold text-slate-700">
+                          #{originalIndex + 1}
+                        </span>
+                        <span className="text-xs font-semibold text-slate-700 flex-1 min-w-0 truncate">
+                          {s.name}
+                        </span>
+                        <span className="sm:hidden text-xs font-extrabold text-amber-700 bg-amber-50 border border-amber-100 px-3 py-1 rounded-full whitespace-nowrap shrink-0">
+                          ⭐ {s.stars || 0}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2 pl-11 sm:pl-0 shrink-0">
+                        {showPos && (
                           <span
-                            className={`text-[10px] font-bold px-2.5 py-1 rounded-full border whitespace-nowrap ${getPositionTagStyle(s.position)}`}
+                            className={`text-[10px] font-bold px-2.5 py-1 rounded-full border whitespace-nowrap ${getPositionTagStyle(s.position!)}`}
                           >
                             {s.position}
                           </span>
                         )}
-                      <span
-                        className="text-[10px] font-bold px-2.5 py-1 rounded-full"
-                        style={{ background: tag.bg, color: tag.fg }}
-                      >
-                        {s.group}
-                      </span>
-                      <span className="text-xs font-extrabold text-amber-700 bg-amber-50 border border-amber-100 px-3 py-1 rounded-full min-w-20 text-center whitespace-nowrap shrink-0">
+                        <span
+                          className="text-[10px] font-bold px-2.5 py-1 rounded-full whitespace-nowrap"
+                          style={{ background: tag.bg, color: tag.fg }}
+                        >
+                          {s.group}
+                        </span>
+                      </div>
+
+                      <span className="hidden sm:inline-block text-xs font-extrabold text-amber-700 bg-amber-50 border border-amber-100 px-3 py-1 rounded-full min-w-20 text-center whitespace-nowrap shrink-0">
                         ⭐ {s.stars || 0}
                       </span>
                     </div>
