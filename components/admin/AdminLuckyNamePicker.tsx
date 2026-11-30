@@ -53,41 +53,38 @@ function StudentCard({
   onPrivilege?: (s: StudentItem) => void;
 }) {
   const lg = size === "lg";
+  const hexClip =
+    "polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%)";
   return (
     <div
       className={`flex flex-col items-center bg-white rounded-3xl border-2 transition-all duration-300 ${
         highlight
           ? "border-amber-400 shadow-xl shadow-amber-500/30 scale-[1.03]"
           : "border-slate-100 shadow-md"
-      } ${lg ? "p-4 gap-2" : "p-3 gap-2"}`}
+      } ${lg ? "p-3 sm:p-4 gap-2" : "p-3 gap-2"}`}
     >
       <p
-        className={`font-black text-slate-900 text-center leading-tight line-clamp-2 w-full ${
-          lg ? "text-lg min-h-12" : "text-xs min-h-8"
+        className={`font-black text-slate-900 text-center leading-tight line-clamp-2 w-full wrap-break-word ${
+          lg ? "text-base sm:text-lg min-h-10 sm:min-h-12" : "text-xs min-h-8"
         }`}
       >
         {student?.name ?? "?"}
       </p>
 
-      {/* Khung lục giác */}
+      {/* Khung lục giác: co theo bề rộng thẻ, không bao giờ tràn */}
       <div
         className="flex items-center justify-center bg-amber-300"
         style={{
-          width: lg ? 120 : 76,
-          height: lg ? 136 : 86,
-          clipPath:
-            "polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%)",
+          width: lg ? "min(100%, 120px)" : "min(100%, 76px)",
+          aspectRatio: "120 / 136",
+          clipPath: hexClip,
         }}
       >
         <div
-          className="flex items-center justify-center bg-amber-50"
-          style={{
-            width: "94%",
-            height: "94%",
-            fontSize: lg ? 52 : 32,
-            clipPath:
-              "polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%)",
-          }}
+          className={`flex items-center justify-center bg-amber-50 ${
+            lg ? "text-4xl sm:text-5xl" : "text-2xl sm:text-3xl"
+          }`}
+          style={{ width: "94%", height: "94%", clipPath: hexClip }}
         >
           {student ? avatar : "❔"}
         </div>
@@ -97,7 +94,7 @@ function StudentCard({
         <button
           onClick={() => onPrivilege(student)}
           className={`w-full text-white font-extrabold rounded-xl bg-linear-to-r from-amber-500 to-yellow-500 hover:from-amber-600 hover:to-yellow-600 shadow-md shadow-amber-500/30 active:scale-95 transition-all cursor-pointer ${
-            lg ? "py-2 text-sm" : "py-1.5 text-[10px]"
+            lg ? "py-2 text-xs sm:text-sm" : "py-1.5 text-[10px]"
           }`}
         >
           Đặc quyền
@@ -382,32 +379,33 @@ export default function AdminLuckyNamePicker() {
   // Độ rộng mỗi thẻ theo số lượng, để flex căn giữa được.
   // 1 thẻ có độ rộng bằng 1/3 khung, nằm chính giữa.
   // Tối đa 5 thẻ mỗi hàng. Ít hơn 5 thì chia đều theo số lượng, và luôn căn giữa.
+  // Mobile: tối đa 2 thẻ/hàng. Từ sm: trở lên giữ nguyên như cũ (tối đa 5 thẻ/hàng).
   const cardWidth = (n: number) =>
     n <= 1
-      ? "w-[calc((100%-2rem)/3)]"
+      ? "w-[calc((100%-1rem)/2)] sm:w-[calc((100%-2rem)/3)]"
       : n === 2
         ? "w-[calc((100%-1rem)/2)]"
         : n === 3
-          ? "w-[calc((100%-2rem)/3)]"
+          ? "w-[calc((100%-1rem)/2)] sm:w-[calc((100%-2rem)/3)]"
           : n === 4
-            ? "w-[calc((100%-3rem)/4)]"
-            : "w-[calc((100%-4rem)/5-1px)]";
+            ? "w-[calc((100%-1rem)/2)] sm:w-[calc((100%-3rem)/4)]"
+            : "w-[calc((100%-1rem)/2)] sm:w-[calc((100%-4rem)/5-1px)]";
 
   const fullscreenGameContent = (
     <div className="flex flex-col w-full h-full max-w-7xl mx-auto">
-      <div className="flex items-center justify-between w-full shrink-0 px-2 sm:px-4 pb-4">
-        <div className="flex items-center gap-3">
-          <span className="text-amber-400 flex items-center justify-center scale-125">
+      <div className="flex items-center justify-between gap-3 w-full shrink-0 px-2 sm:px-4 pb-4">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          <span className="text-amber-400 flex items-center justify-center sm:scale-125 shrink-0">
             {meta.icon}
           </span>
-          <h2 className="text-2xl font-black text-white tracking-wide">
+          <h2 className="text-lg sm:text-2xl font-black text-white tracking-wide m-0 min-w-0 wrap-break-word">
             {meta.title} —{" "}
             <span className="text-amber-400">{selectedSubject}</span>
           </h2>
         </div>
         <button
           onClick={() => setIsFullscreen(false)}
-          className="px-5 py-2.5 bg-white/10 hover:bg-white/20 text-white font-bold text-sm rounded-xl transition-all cursor-pointer flex items-center gap-2 border border-white/20 shadow-lg"
+          className="px-3 sm:px-5 py-2.5 whitespace-nowrap bg-white/10 hover:bg-white/20 text-white font-bold text-xs sm:text-sm rounded-xl transition-all cursor-pointer flex items-center gap-2 border border-white/20 shadow-lg shrink-0"
         >
           ✕ Thu nhỏ
         </button>
@@ -441,12 +439,12 @@ export default function AdminLuckyNamePicker() {
             ))}
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-3 shrink-0 w-full sm:w-auto px-2 sm:px-0">
             {renderCountPicker(true)}
             <button
               onClick={handleCallNames}
               disabled={calling || activeStudents.length === 0}
-              className="h-14 px-10 bg-linear-to-r from-amber-500 via-yellow-500 to-amber-600 hover:from-amber-600 hover:to-yellow-600 text-slate-950 font-black text-lg rounded-2xl shadow-xl shadow-amber-500/25 transition-all active:scale-95 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="h-14 flex-1 sm:flex-none whitespace-nowrap px-6 sm:px-10 bg-linear-to-r from-amber-500 via-yellow-500 to-amber-600 hover:from-amber-600 hover:to-yellow-600 text-slate-950 font-black text-base sm:text-lg rounded-2xl shadow-xl shadow-amber-500/25 transition-all active:scale-95 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {calling ? "Đang gọi..." : "Gọi tên"}
             </button>
