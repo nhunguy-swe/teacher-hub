@@ -2,21 +2,23 @@
 
 import { useEffect, useRef, useCallback } from "react";
 
-// Gom đường dẫn âm thanh vào một chỗ
 export const LUCKY_SOUNDS = {
-  wheel: "/sounds/spin-wheel.mp3", // Vòng quay
-  card: "/sounds/draw-card.mp3", // Rút thẻ
-  flip: "/sounds/flip-card.mp3", // Lật thẻ
-  run: "/sounds/duck-catch.mp3", // Bắt vịt
-  win: "/sounds/win.mp3", // Dùng chung cho cả 3 tool
+  wheel: "/sounds/spin-wheel.mp3",
+  card: "/sounds/draw-card.mp3",
+  flip: "/sounds/flip-card.mp3",
+  run: "/sounds/duck-catch.mp3",
+  win: "/sounds/win.mp3",
 } as const;
 
 interface LuckySoundsOptions {
-  spinSrc: string; // tiếng quay riêng của từng tool
-  spinDurationMs: number; // thời gian quay, dùng để fade out đúng lúc
-  winSrc?: string; // mặc định dùng tiếng thắng chung
+  spinSrc: string;
+  spinDurationMs: number;
+  winSrc?: string;
   fadeMs?: number;
 }
+
+const logPlayError = (label: string) => (err: unknown) =>
+  console.warn(`[sound:${label}] không phát được:`, err);
 
 export function useLuckySounds({
   spinSrc,
@@ -36,12 +38,13 @@ export function useLuckySounds({
     fadeIntervalRef.current = null;
   }, []);
 
-  // Tiếng quay (riêng từng tool)
   useEffect(() => {
     const audio = new Audio(spinSrc);
     audio.preload = "auto";
+    audio.addEventListener("error", () =>
+      console.warn("[sound:spin] lỗi tải file:", spinSrc, audio.error),
+    );
     spinAudioRef.current = audio;
-
     return () => {
       clearFadeTimers();
       audio.pause();
@@ -49,27 +52,45 @@ export function useLuckySounds({
     };
   }, [spinSrc, clearFadeTimers]);
 
-  // Tiếng thắng (dùng chung)
   useEffect(() => {
     const audio = new Audio(winSrc);
     audio.preload = "auto";
+    audio.addEventListener("error", () =>
+      console.warn("[sound:win] lỗi tải file:", winSrc, audio.error),
+    );
     winAudioRef.current = audio;
-
     return () => {
       audio.pause();
       winAudioRef.current = null;
     };
   }, [winSrc]);
 
+  // Mở khóa tiếng thắng: gọi trong sự kiện click (qua playSpinSound)
+  const unlockWinSound = useCallback(() => {
+    const audio = winAudioRef.current;
+    if (!audio) return;
+    audio.muted = true;
+    audio
+      .play()
+      .then(() => {
+        audio.pause();
+        audio.currentTime = 0;
+        audio.muted = false;
+      })
+      .catch(() => {
+        audio.muted = false;
+      });
+  }, []);
+
   const playSpinSound = useCallback(() => {
     const audio = spinAudioRef.current;
     if (!audio) return;
+    unlockWinSound();
     clearFadeTimers();
     audio.currentTime = 0;
     audio.volume = 1;
-    audio.play().catch(() => {});
+    audio.play().catch(logPlayError("spin"));
 
-    // Giảm dần âm lượng ở cuối lượt quay
     fadeTimeoutRef.current = setTimeout(
       () => {
         const steps = 10;
@@ -85,7 +106,7 @@ export function useLuckySounds({
       },
       Math.max(0, spinDurationMs - fadeMs),
     );
-  }, [clearFadeTimers, spinDurationMs, fadeMs]);
+  }, [clearFadeTimers, unlockWinSound, spinDurationMs, fadeMs]);
 
   const stopSpinSound = useCallback(() => {
     clearFadeTimers();
@@ -96,13 +117,19 @@ export function useLuckySounds({
     audio.volume = 1;
   }, [clearFadeTimers]);
 
-  // Clone để bấm nhiều thẻ liên tiếp vẫn phát chồng được
   const playWinSound = useCallback(() => {
     const audio = winAudioRef.current;
     if (!audio) return;
-    const clone = audio.cloneNode() as HTMLAudioElement;
-    clone.volume = 1;
-    clone.play().catch(() => {});
+    // Nếu đang rảnh thì dùng element gốc (đã được mở khóa); đang phát thì clone để chồng tiếng
+    if (audio.paused || audio.ended) {
+      audio.currentTime = 0;
+      audio.volume = 1;
+      audio.play().catch(logPlayError("win"));
+    } else {
+      const clone = audio.cloneNode() as HTMLAudioElement;
+      clone.volume = 1;
+      clone.play().catch(logPlayError("win-clone"));
+    }
   }, []);
 
   return { playSpinSound, stopSpinSound, playWinSound };

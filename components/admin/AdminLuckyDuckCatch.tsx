@@ -27,6 +27,7 @@ const TEACHER_NAME = "Cô giáo";
 const ROAM_END = 0.5; // hết giai đoạn "săn" vịt ngẫu nhiên
 const TENSION_END = 0.78; // hết giai đoạn "phân vân" giữa vài con
 const HOLD_END = 0.86; // hết giai đoạn "chốt", bắt đầu nước rút
+const CATCH_REVEAL_MS = 2200; // thời gian "chốt" vịt bị bắt trước khi hiện popup
 const PHASE_MSG = [
   "🏃‍♀️ Cô giáo đang săn vịt...",
   "🤔 Cô đang phân vân... vịt nào đây?",
@@ -128,7 +129,6 @@ export default function AdminLuckyDuckCatch() {
   const duckFlipEls = useRef<Record<string, HTMLDivElement | null>>({});
   const teacherEl = useRef<HTMLDivElement | null>(null);
   const teacherFlipEl = useRef<HTMLDivElement | null>(null);
-  const messageEl = useRef<HTMLParagraphElement | null>(null);
   const teacher = useRef({ x: 20, y: 57, faceLeft: false });
   const chase = useRef<{
     active: boolean;
@@ -149,6 +149,15 @@ export default function AdminLuckyDuckCatch() {
   });
 
   const finishRef = useRef<(s: StudentItem) => void>(() => {});
+  const caughtRef = useRef<string | null>(null);
+  const revealTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (revealTimer.current) clearTimeout(revealTimer.current);
+    },
+    [],
+  );
 
   useEffect(() => {
     ducksRef.current = ducks;
@@ -179,11 +188,7 @@ export default function AdminLuckyDuckCatch() {
                 : 3;
         if (ph !== c.phase) {
           c.phase = ph;
-          if (ph !== c.phase) {
-            c.phase = ph;
-            if (messageEl.current)
-              messageEl.current.textContent = PHASE_MSG[ph];
-          }
+          setMessage(PHASE_MSG[ph]);
         }
 
         // --- Chọn vịt cô đang nhắm ---
@@ -227,7 +232,7 @@ export default function AdminLuckyDuckCatch() {
             vy: Math.sin(a),
           };
         }
-        if (Math.random() < 0.005 * dt) {
+        if (caughtRef.current !== s.id && Math.random() < 0.005 * dt) {
           const a = Math.random() * Math.PI * 2;
           d.vx = Math.cos(a);
           d.vy = Math.sin(a);
@@ -254,6 +259,7 @@ export default function AdminLuckyDuckCatch() {
             d.vy += (tdy / tdist - d.vy) * 0.1 * dt;
           }
         }
+        if (caughtRef.current === s.id) speed = 0; // vịt bị bắt đứng yên
         d.x += d.vx * speed * dt;
         d.y += d.vy * speed * 0.55 * dt;
         if (d.x < 9 || d.x > 90) d.vx *= -1;
@@ -265,8 +271,9 @@ export default function AdminLuckyDuckCatch() {
         if (el) {
           el.style.left = `${d.x}%`;
           el.style.top = `${d.y}%`;
-          el.style.zIndex = String(Math.round(d.y));
-          el.style.transform = `translate(-50%,-50%) scale(${0.65 + d.y / 150})`;
+          const isCaught = caughtRef.current === s.id;
+          el.style.zIndex = isCaught ? "300" : String(Math.round(d.y));
+          el.style.transform = `translate(-50%,-50%) scale(${(0.65 + d.y / 150) * (isCaught ? 1.4 : 1)})`;
         }
         const flip = duckFlipEls.current[s.id];
         if (flip) flip.style.transform = `scaleX(${d.vx < 0 ? -1 : 1})`;
@@ -394,13 +401,20 @@ export default function AdminLuckyDuckCatch() {
     stopSpinSound();
     setChasing(false);
     setCaughtId(student.id);
+    caughtRef.current = student.id;
     setMessage(`🎉 BẮT ĐƯỢC RỒI! ${student.name}!`);
-    setWinnerPopup(student);
     playWinSound();
-    addWinnerToHistory(student, "duck");
     triggerFireworks();
-    removeStudentFromActive(student.id);
-    endDraw();
+
+    // Giữ khoảnh khắc "chốt" vịt rồi mới hiện popup và xóa vịt khỏi sân
+    revealTimer.current = setTimeout(() => {
+      caughtRef.current = null;
+      setCaughtId(null);
+      setWinnerPopup(student);
+      addWinnerToHistory(student, "duck");
+      removeStudentFromActive(student.id);
+      endDraw();
+    }, CATCH_REVEAL_MS);
   };
 
   useEffect(() => {
@@ -522,6 +536,10 @@ export default function AdminLuckyDuckCatch() {
   const renderStage = (big: boolean) => {
     const duckW = big ? 120 : 62;
     const teacherW = big ? 260 : 130;
+    const duckAnim = (id: string) =>
+      caughtId === id
+        ? "duck-caught 0.22s ease-in-out infinite alternate"
+        : `duck-bob ${chasing ? 0.35 : 0.7}s ease-in-out infinite alternate`;
     return (
       <div
         className={`relative isolate w-full overflow-hidden rounded-3xl border-[6px] border-[#b36d26] shadow-2xl ${
@@ -538,67 +556,95 @@ export default function AdminLuckyDuckCatch() {
         <style>{`
           @keyframes duck-bob { from { transform: translateY(-5px) rotate(-3deg); } to { transform: translateY(5px) rotate(3deg); } }
           @keyframes duck-run { from { transform: translateY(-8px) rotate(-2deg); } to { transform: translateY(4px) rotate(2deg); } }
+          @keyframes duck-caught { from { transform: translateY(-4px) rotate(-14deg); } to { transform: translateY(2px) rotate(14deg); } }
         `}</style>
 
-        {ducks.map((s) => (
-          <div
-            key={s.id}
-            ref={(el) => {
-              duckEls.current[s.id] = el;
-            }}
-            className="absolute left-1/2 top-1/2 pointer-events-none"
-            style={{
-              width: duckW,
-              transformOrigin: "50% 95%",
-              filter: "drop-shadow(0 9px 5px rgba(73,50,11,0.35))",
-              willChange: "left, top, transform",
-            }}
-          >
-            <span
-              className={`absolute left-1/2 whitespace-nowrap bg-white rounded-full font-black shadow-md z-10 ${
-                big
-                  ? "px-3 py-0.5 text-base border-[3px]"
-                  : "px-2 py-px text-[10px] border-2"
-              } ${
-                caughtId === s.id
-                  ? "border-amber-400 text-amber-800 ring-2 ring-amber-300"
-                  : "border-[#4aa8e2] text-[#144377]"
-              }`}
-              style={{ top: big ? -14 : -10, transform: "translateX(-50%)" }}
-            >
-              {s.name}
-            </span>
+        {ducks.map((s) => {
+          const isCaught = caughtId === s.id;
+          const dimmed = caughtId !== null && !isCaught;
+          return (
             <div
+              key={s.id}
               ref={(el) => {
-                duckFlipEls.current[s.id] = el;
+                duckEls.current[s.id] = el;
+              }}
+              className="absolute left-1/2 top-1/2 pointer-events-none"
+              style={{
+                width: duckW,
+                transformOrigin: "50% 95%",
+                filter: "drop-shadow(0 9px 5px rgba(73,50,11,0.35))",
+                willChange: "left, top, transform",
+                opacity: dimmed ? 0.3 : 1,
+                transition: "opacity 0.3s",
               }}
             >
-              {DUCK_IMG && duckImgOk ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={DUCK_IMG}
-                  alt=""
-                  draggable={false}
-                  onError={() => setDuckImgOk(false)}
-                  className="block w-full h-auto"
-                  style={{
-                    animation: `duck-bob ${chasing ? 0.35 : 0.7}s ease-in-out infinite alternate`,
-                  }}
-                />
-              ) : (
-                <span
-                  className="block text-center leading-none"
-                  style={{
-                    fontSize: duckW * 0.8,
-                    animation: `duck-bob ${chasing ? 0.35 : 0.7}s ease-in-out infinite alternate`,
-                  }}
-                >
-                  🦆
-                </span>
+              {isCaught && (
+                <>
+                  <span
+                    className="absolute left-1/2 top-1/2 block aspect-square"
+                    style={{ width: "200%", transform: "translate(-50%,-50%)" }}
+                  >
+                    <span className="absolute inset-0 rounded-full bg-yellow-300/50 blur-md" />
+                    <span className="absolute inset-0 rounded-full border-4 border-amber-400 animate-ping" />
+                  </span>
+                  <span
+                    className="absolute left-1/2 z-20"
+                    style={{
+                      top: big ? -66 : -44,
+                      transform: "translateX(-50%)",
+                    }}
+                  >
+                    <span
+                      className={`block animate-bounce whitespace-nowrap rounded-full bg-rose-600 font-black text-white shadow-lg border-2 border-white ${
+                        big ? "px-4 py-1 text-lg" : "px-2.5 py-0.5 text-[11px]"
+                      }`}
+                    >
+                      🎯 BẮT ĐƯỢC!
+                    </span>
+                  </span>
+                </>
               )}
+              <span
+                className={`absolute left-1/2 whitespace-nowrap bg-white rounded-full font-black shadow-md z-10 ${
+                  big
+                    ? "px-3 py-0.5 text-base border-[3px]"
+                    : "px-2 py-px text-[10px] border-2"
+                } ${
+                  isCaught
+                    ? "border-amber-400 text-amber-800 ring-4 ring-amber-300 bg-yellow-100"
+                    : "border-[#4aa8e2] text-[#144377]"
+                }`}
+                style={{ top: big ? -14 : -10, transform: "translateX(-50%)" }}
+              >
+                {s.name}
+              </span>
+              <div
+                ref={(el) => {
+                  duckFlipEls.current[s.id] = el;
+                }}
+              >
+                {DUCK_IMG && duckImgOk ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={DUCK_IMG}
+                    alt=""
+                    draggable={false}
+                    onError={() => setDuckImgOk(false)}
+                    className="block w-full h-auto"
+                    style={{ animation: duckAnim(s.id) }}
+                  />
+                ) : (
+                  <span
+                    className="block text-center leading-none"
+                    style={{ fontSize: duckW * 0.8, animation: duckAnim(s.id) }}
+                  >
+                    🦆
+                  </span>
+                )}
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
 
         <div
           ref={teacherEl}
@@ -657,14 +703,13 @@ export default function AdminLuckyDuckCatch() {
           }}
         >
           <p
-            ref={messageEl}
             className={`font-black text-[#5c310e] m-0 ${big ? "text-lg sm:text-2xl" : "text-xs"}`}
           >
             {message}
           </p>
         </div>
 
-        {!chasing && (
+        {!chasing && !caughtId && (
           <div
             className={`absolute right-3 bottom-3 z-40 rounded-2xl font-bold text-[#5c310e] ${
               big ? "px-3 py-2 text-sm" : "px-2.5 py-1.5 text-[10px]"
@@ -681,7 +726,7 @@ export default function AdminLuckyDuckCatch() {
   const catchButton = (big: boolean) => (
     <button
       onClick={handleCatch}
-      disabled={chasing || ducks.length === 0}
+      disabled={chasing || caughtId !== null || ducks.length === 0}
       className={`w-full max-w-md text-white font-black rounded-2xl transition-all active:scale-95 cursor-pointer disabled:cursor-not-allowed disabled:grayscale disabled:opacity-70 ${
         big ? "py-4 text-2xl shrink-0" : "py-3 text-lg"
       }`}
@@ -691,7 +736,11 @@ export default function AdminLuckyDuckCatch() {
         boxShadow: "0 5px 0 #087a1d, 0 8px 18px rgba(0,0,0,0.2)",
       }}
     >
-      {chasing ? "Cô đang đuổi..." : "▶ BẮT ĐẦU"}
+      {chasing
+        ? "Cô đang đuổi..."
+        : caughtId
+          ? "🎉 Bắt được rồi!"
+          : "▶ BẮT ĐẦU"}
     </button>
   );
 
